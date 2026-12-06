@@ -16,13 +16,17 @@ class Classification(BaseModel):
 
 
 class Issue(BaseModel):
-    product: Literal["paddle-board", "shelving"]
+    product: Literal["paddle-board", "shelving"] = Field(
+        description="Product category: 'paddle-board' (singular) or 'shelving'"
+    )
     problem: Literal[
         "missing-accessory", "slow-leak", "seam-split",
         "missing-hardware", "damaged-panels", "damaged-frame", "wrong-finish",
     ]
-    order_number: str | None = None
-    days_since_delivery: int | None = None
+    order_number: str | None = Field(default=None, description="Amazon order number if provided")
+    days_since_delivery: int | None = Field(
+        default=None, description="Number of days since delivery if mentioned"
+    )
     valve_checked: bool = Field(default=False, description="True when the valve check was done")
     part_numbers: list[str] = Field(
         default_factory=list, description="Part numbers of damaged panels, e.g. HP-S3-04"
@@ -31,7 +35,10 @@ class Issue(BaseModel):
 
 class AgentReply(BaseModel):
     action: Literal["reply", "escalate"]
-    reply: str = Field(description="The email to the customer, plain text")
+    reply: str = Field(
+        default="",
+        description="The email to the customer in plain text (may be empty when action is 'escalate')",
+    )
     reasoning: str = Field(description="Which knowledge base entries you used, and why")
     enough_information: bool = Field(description="True when the knowledge base answers the question")
     promises_an_action: bool = Field(
