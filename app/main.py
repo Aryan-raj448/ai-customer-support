@@ -1,8 +1,9 @@
+import hmac
 import secrets
 from pathlib import Path
-import hmac
 from threading import Lock
-from fastapi import APIRouter, Depends, FastAPI, HTTPException, Header
+
+from fastapi import APIRouter, Depends, FastAPI, Header, HTTPException
 from fastapi.security import HTTPBasic, HTTPBasicCredentials
 from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel
@@ -15,6 +16,7 @@ app = FastAPI(title="AI customer support")
 security = HTTPBasic(auto_error=False)
 _poll_lock = Lock()
 
+
 def require_login(credentials: HTTPBasicCredentials | None = Depends(security)) -> None:
     valid = (
         credentials is not None
@@ -24,6 +26,15 @@ def require_login(credentials: HTTPBasicCredentials | None = Depends(security)) 
     )
     if not valid:
         raise HTTPException(status_code=401, detail="Wrong username or password")
+
+
+def _run_poll() -> dict:
+    if not _poll_lock.acquire(blocking=False):
+        return {"status": "busy", "messages": 0}
+    try:
+        return {"status": "ok", "messages": poll_once()}
+    finally:
+        _poll_lock.release()
 
 
 class EntryUpdate(BaseModel):
@@ -66,19 +77,19 @@ def update_entry(entry_id: int, update: EntryUpdate) -> dict:
         raise HTTPException(status_code=404, detail="Entry not found")
     return entry
 
-app.post("/poll")
+
+@api.post("/poll")
+def poll() -> dict:
+    return _run_poll()
+
+
+@app.post("/poll")
 def trigger_poll(x_poll_secret: str = Header(default="")) -> dict:
     if not settings.poll_secret:
         raise HTTPException(status_code=503, detail="POLL_SECRET is not configured")
     if not hmac.compare_digest(x_poll_secret, settings.poll_secret):
         raise HTTPException(status_code=401, detail="Unauthorized")
-    if not _poll_lock.acquire(blocking=False):
-        return {"status": "busy", "handled": 0}
-    try:
-        handled = poll_once()
-        return {"status": "ok", "handled": handled}
-    finally:
-        _poll_lock.release()
+    return _run_poll()
 
 
 @app.get("/health")
